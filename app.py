@@ -1,78 +1,62 @@
-"""
-Diabetes Risk Prediction — Application
-========================================
-Assignment 01: Intelligent System Development
-
-This script realizes the "Application" and "System Demonstration" requirements
-(Sections 19-20 of the notebook) as a standalone, runnable program.
-
-Pipeline implemented:
-    User / Environment -> Input -> Feature Representation -> ML Model -> Prediction -> Output
-
-Usage:
-    python app.py
-"""
-
 import joblib
 import pandas as pd
+import streamlit as st
 
 MODEL_PATH = "diabetes_model.joblib"
 
 
+@st.cache_resource
 def load_system(model_path: str = MODEL_PATH):
-    """Load the trained model and the feature schema it expects."""
     bundle = joblib.load(model_path)
     return bundle["model"], bundle["features"]
 
 
-def predict_diabetes_risk(model, feature_columns, patient: dict) -> dict:
-    """
-    Convert a raw patient record (dict) into the same feature representation
-    used during training, then produce a prediction and probability.
-
-    Expected keys in `patient`:
-        age (float), hypertension (0/1), heart_disease (0/1),
-        bmi (float), HbA1c_level (float), blood_glucose_level (float)
-    """
-    missing = [c for c in feature_columns if c not in patient]
-    if missing:
-        raise ValueError(f"Missing required fields: {missing}")
-
-    row = pd.DataFrame([{col: patient[col] for col in feature_columns}])
-    pred = model.predict(row)[0]
-    proba = model.predict_proba(row)[0][1]
-    label = "Diabetic (risk flagged)" if pred == 1 else "Non-diabetic (low risk)"
-
-    return {
-        "prediction": int(pred),
-        "probability_diabetic": round(float(proba), 4),
-        "label": label,
-    }
-
-
 def main():
-    model, feature_columns = load_system()
-    print(f"Loaded model. Expected input features: {feature_columns}\n")
+    st.title("🩺 Diabetes Risk Prediction System")
+    st.write("Nhập thông tin chỉ số sức khỏe của bệnh nhân để dự đoán nguy cơ:")
 
-    demo_cases = [
-        {
-            "age": 25, "hypertension": 0, "heart_disease": 0,
-            "bmi": 22.0, "HbA1c_level": 5.0, "blood_glucose_level": 90,
-        },
-        {
-            "age": 62, "hypertension": 1, "heart_disease": 1,
-            "bmi": 33.5, "HbA1c_level": 8.2, "blood_glucose_level": 210,
-        },
-        {
-            "age": 45, "hypertension": 0, "heart_disease": 0,
-            "bmi": 27.8, "HbA1c_level": 6.0, "blood_glucose_level": 135,
-        },
-    ]
+    try:
+        model, feature_columns = load_system()
+    except Exception as e:
+        st.error(f"Không thể tải mô hình: {e}")
+        return
 
-    for i, case in enumerate(demo_cases, 1):
-        result = predict_diabetes_risk(model, feature_columns, case)
-        print(f"Case {i}: input = {case}")
-        print(f"   -> Prediction: {result['label']} (P(diabetic) = {result['probability_diabetic']})\n")
+    # Tạo form giao diện 2 cột
+    col1, col2 = st.columns(2)
+    with col1:
+        age = st.number_input("Tuổi (Age)", min_value=1, max_value=120, value=45)
+        hypertension = st.selectbox(
+            "Tăng huyết áp (Hypertension)", [0, 1], format_func=lambda x: "Có" if x == 1 else "Không"
+        )
+        heart_disease = st.selectbox(
+            "Bệnh tim (Heart Disease)", [0, 1], format_func=lambda x: "Có" if x == 1 else "Không"
+        )
+
+    with col2:
+        bmi = st.number_input("Chỉ số BMI", min_value=10.0, max_value=60.0, value=25.0)
+        hba1c = st.number_input("Chỉ số HbA1c", min_value=3.0, max_value=15.0, value=5.5)
+        glucose = st.number_input("Đường huyết (Blood Glucose)", min_value=50, max_value=300, value=100)
+
+    # Xử lý dự đoán khi bấm nút
+    if st.button("Dự đoán ngay", type="primary"):
+        patient = {
+            "age": age,
+            "hypertension": hypertension,
+            "heart_disease": heart_disease,
+            "bmi": bmi,
+            "HbA1c_level": hba1c,
+            "blood_glucose_level": glucose,
+        }
+        row = pd.DataFrame([{col: patient[col] for col in feature_columns}])
+        pred = model.predict(row)[0]
+        proba = model.predict_proba(row)[0][1]
+
+        st.divider()
+        st.subheader("Kết quả phân tích:")
+        if pred == 1:
+            st.error(f"⚠️ **Diabetic (risk flagged)** — Xác suất mắc bệnh: {proba:.2%}")
+        else:
+            st.success(f"✅ **Non-diabetic (low risk)** — Xác suất mắc bệnh: {proba:.2%}")
 
 
 if __name__ == "__main__":
